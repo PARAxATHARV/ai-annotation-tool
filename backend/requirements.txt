@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+python-multipart
+ultralytics
+# text encoder used by YOLOE to turn label names into embeddings
+clip @ git+https://github.com/ultralytics/CLIP.git
+pycocotools
+pytest
+httpx

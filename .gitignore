@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+data/
+*.pt
+.DS_Store
+eval/results/
+eval/data/
+backend/weights/
+*.ts.bak
