@@ -153,18 +153,40 @@ class Assistant:
             encode_ms = self._set_labels(labels)
             res = self.yolo.predict(image_path, conf=conf, iou=iou, max_det=max_det,
                                     device=self.device, retina_masks=True, verbose=False)[0]
+        out = self._to_suggestions(res, labels, "yolo")
+        return {"suggestions": out, "ms": round((time.perf_counter() - t0) * 1000),
+                "encode_ms": round(encode_ms)}
+
+    def _to_suggestions(self, res, names: list[str], source: str) -> list[dict]:
         out = []
         masks = res.masks.data.cpu().numpy() if res.masks is not None else None
         for i, box in enumerate(res.boxes):
-            cls = labels[int(box.cls)]
             x0, y0, x1, y1 = box.xyxy[0].tolist()
             poly = mask_to_polygon(masks[i]) if masks is not None else None
             bbox = polygon_to_bbox(poly) if poly else [round(x0, 1), round(y0, 1),
                                                         round(x1 - x0, 1), round(y1 - y0, 1)]
-            out.append({"class_name": cls, "bbox": bbox, "polygon": poly,
-                        "source": "yolo", "score": round(float(box.conf), 3)})
-        return {"suggestions": out, "ms": round((time.perf_counter() - t0) * 1000),
-                "encode_ms": round(encode_ms)}
+            out.append({"class_name": names[int(box.cls)], "bbox": bbox, "polygon": poly,
+                        "source": source, "score": round(float(box.conf), 3)})
+        return out
+
+    def similar(self, ref_path: str, box: list[float], class_name: str, targets: list[str],
+                conf: float = 0.3, max_det: int = 100):
+        """"Find similar": one example box on a reference image becomes a visual prompt
+        embedding, and the detector looks for that kind of object in each target image.
+        Yields (target, suggestions, ms) one image at a time."""
+        import numpy as np
+        x, y, w, h = box
+        prompt = dict(bboxes=np.array([[x, y, x + w, y + h]], dtype=np.float32), cls=np.array([0]))
+        with self._lock:
+            self._active_labels = None  # the detector is re-pointed at text labels on the next suggest()
+            for k, target in enumerate(targets):
+                t0 = time.perf_counter()
+                kw = dict(conf=conf, iou=0.6, max_det=max_det, device=self.device, retina_masks=True, verbose=False)
+                if k == 0:  # computes the example's embedding once and keeps it in the detector
+                    res = self.yolo.predict(target, refer_image=ref_path, visual_prompts=prompt, **kw)[0]
+                else:
+                    res = self.yolo.predict(target, **kw)[0]
+                yield target, self._to_suggestions(res, [class_name], "yolo"), round((time.perf_counter() - t0) * 1000)
 
     def click_mask(self, image_path: str, points: list[list[float]] | None = None,
                    labels: list[int] | None = None, box: list[float] | None = None) -> dict:

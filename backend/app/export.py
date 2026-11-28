@@ -3,10 +3,12 @@
 - COCO JSON (boxes + polygon masks), the format most training code and pycocotools read.
 - YOLO txt: labels/detect (class cx cy w h) and labels/segment (class x1 y1 x2 y2 ...),
   all normalised to 0..1, plus a data.yaml listing the classes.
+- Pascal VOC XML: one file per image with pixel boxes (VOC has no polygons).
 """
 import io
 import json
 import zipfile
+from xml.sax.saxutils import escape
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,6 +21,30 @@ def _polygon_area(poly: list[float]) -> float:
     xs, ys = poly[0::2], poly[1::2]
     n = len(xs)
     return abs(sum(xs[i] * ys[(i + 1) % n] - xs[(i + 1) % n] * ys[i] for i in range(n))) / 2
+
+
+def voc_xml(fname: str, img: Image, anns: list[Annotation]) -> str:
+    objs = []
+    for a in anns:
+        x, y, w, h = a.bbox
+        x0, y0 = max(1, round(x) + 1), max(1, round(y) + 1)  # VOC is 1-based
+        x1, y1 = min(img.width, round(x + w)), min(img.height, round(y + h))
+        objs.append(f"""  <object>
+    <name>{escape(a.class_name)}</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>{x0}</xmin><ymin>{y0}</ymin><xmax>{x1}</xmax><ymax>{y1}</ymax></bndbox>
+  </object>""")
+    body = "\n".join(objs)
+    return f"""<annotation>
+  <folder>images</folder>
+  <filename>{escape(fname)}</filename>
+  <size><width>{img.width}</width><height>{img.height}</height><depth>3</depth></size>
+  <segmented>0</segmented>
+{body}
+</annotation>
+"""
 
 
 def build_export(s: Session, project: Project, only_done: bool = False) -> bytes:
@@ -68,6 +94,7 @@ def build_export(s: Session, project: Project, only_done: bool = False) -> bytes
             stem = Path(fname).stem
             z.writestr(f"yolo/labels/detect/{stem}.txt", "\n".join(det_lines))
             z.writestr(f"yolo/labels/segment/{stem}.txt", "\n".join(seg_lines))
+            z.writestr(f"voc/Annotations/{stem}.xml", voc_xml(fname, img, anns[img.id]))
         z.writestr("coco/annotations.json", json.dumps(coco))
         names = "\n".join(f"  {k}: {c}" for k, c in enumerate(classes))
         z.writestr("yolo/data.yaml", f"path: .\ntrain: ../images\nval: ../images\nnames:\n{names}\n")
@@ -76,5 +103,6 @@ def build_export(s: Session, project: Project, only_done: bool = False) -> bytes
                    "coco/annotations.json   COCO format (boxes + polygon masks)\n"
                    "yolo/labels/detect/     YOLO boxes: class cx cy w h (normalised)\n"
                    "yolo/labels/segment/    YOLO masks: class x1 y1 x2 y2 ... (normalised)\n"
-                   "yolo/data.yaml          class names\n")
+                   "yolo/data.yaml          class names\n"
+                   "voc/Annotations/        Pascal VOC XML, one file per image (boxes only)\n")
     return buf.getvalue()

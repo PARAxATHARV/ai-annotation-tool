@@ -10,10 +10,11 @@ from PIL import Image as PILImage
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from . import automation as auto
 from .ai import assistant, clean_labels
 from .db import IMAGES_DIR, get_session, init_db
 from .export import build_export
-from .models import Annotation, AnnotationIn, EffortLog, Image, Project, ProjectCreate
+from .models import Annotation, AnnotationIn, EffortLog, Image, Prediction, Project, ProjectCreate
 
 ALLOWED = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -176,7 +177,14 @@ def list_images(pid: int, s: Session = Depends(get_session)):
     counts = {}
     for a in s.exec(select(Annotation).join(Image).where(Image.project_id == pid)).all():
         counts[a.image_id] = counts.get(a.image_id, 0) + 1
-    return [{**i.model_dump(exclude={"path"}), "n_annotations": counts.get(i.id, 0)} for i in imgs]
+    preds = auto.predictions_by_image(s, pid)
+    out = []
+    for i in imgs:
+        ps = preds.get(i.id)
+        out.append({**i.model_dump(exclude={"path"}), "n_annotations": counts.get(i.id, 0),
+                    "n_suggestions": sum(p.score >= 0.25 for p in ps) if ps else 0,
+                    "uncertainty": auto.uncertainty([p.score for p in ps]) if ps is not None else None})
+    return out
 
 
 def _get_image(iid: int, s: Session) -> Image:
@@ -187,9 +195,10 @@ def _get_image(iid: int, s: Session) -> Image:
 
 
 @app.get("/api/images/{iid}")
-def get_image(iid: int, s: Session = Depends(get_session)):
+def get_image(iid: int, order: str = "upload", s: Session = Depends(get_session)):
+    """One image plus its neighbours in the chosen order (upload, or uncertain = review queue)."""
     img = _get_image(iid, s)
-    ids = s.exec(select(Image.id).where(Image.project_id == img.project_id).order_by(Image.id)).all()
+    ids = auto.image_order(s, img.project_id, order)
     k = ids.index(iid)
     return {**img.model_dump(exclude={"path"}),
             "prev_id": ids[k - 1] if k > 0 else None,
@@ -240,7 +249,61 @@ def models_status():
 def suggest(iid: int, conf: float = 0.25, s: Session = Depends(get_session)):
     img = _get_image(iid, s)
     project = s.get(Project, img.project_id)
-    return assistant.suggest(img.path, project.classes, conf=conf)
+    r = assistant.suggest(img.path, project.classes, conf=conf)
+    auto.store_predictions(s, iid, r["suggestions"], "text")  # kept for the queue and the dashboard
+    s.commit()
+    return r
+
+
+@app.get("/api/images/{iid}/predictions")
+def get_predictions(iid: int, s: Session = Depends(get_session)):
+    """Stored AI pre-labels for an image (from batch pre-labelling or an earlier run)."""
+    _get_image(iid, s)
+    ps = s.exec(select(Prediction).where(Prediction.image_id == iid)).all()
+    return [{"class_name": p.class_name, "bbox": p.bbox, "polygon": p.polygon, "source": "yolo",
+             "score": p.score, "kind": p.kind} for p in ps]
+
+
+class SimilarBody(BaseModel):
+    box: list[float]          # example object [x, y, w, h] on this image
+    class_name: str
+    scope: str = "image"      # image = this image only | project = every image not done yet
+    conf: float = 0.3
+
+
+@app.post("/api/images/{iid}/similar")
+def similar(iid: int, body: SimilarBody, s: Session = Depends(get_session)):
+    """Find more objects like the example. On this image the result comes back directly;
+    for the whole project it runs in the background and lands as pre-labels."""
+    img = _get_image(iid, s)
+    if len(body.box) != 4 or body.box[2] <= 1 or body.box[3] <= 1:
+        raise HTTPException(400, "box must be [x, y, w, h] with a positive size")
+    if body.scope == "project":
+        # stored low (0.1) like the text pre-labels; the editor's slider decides what is shown
+        return auto.start_similar(img.project_id, iid, body.box, body.class_name, min(body.conf, 0.1))
+    # list() runs the generator to the end, so the model lock is released
+    _, sugg, ms = list(assistant.similar(img.path, body.box, body.class_name, [img.path], conf=body.conf))[0]
+    # drop the example itself
+    sugg = [p for p in sugg if auto.box_iou(p["bbox"], body.box) < 0.7]
+    return {"suggestions": sugg, "ms": ms}
+
+
+# ---------- automation: batch pre-labelling, jobs, dashboard ----------
+@app.post("/api/projects/{pid}/autolabel")
+def autolabel(pid: int, only_unlabelled: bool = True, s: Session = Depends(get_session)):
+    get_project(pid, s)
+    return auto.start_autolabel(pid, only_unlabelled)
+
+
+@app.get("/api/projects/{pid}/job")
+def job(pid: int):
+    return auto.job_status(pid)
+
+
+@app.get("/api/projects/{pid}/automation")
+def automation(pid: int, conf: float = 0.25, s: Session = Depends(get_session)):
+    get_project(pid, s)
+    return auto.automation_report(s, pid, conf)
 
 
 @app.post("/api/images/{iid}/click")

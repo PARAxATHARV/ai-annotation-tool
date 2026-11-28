@@ -10,6 +10,8 @@ export type ImageInfo = {
   height: number
   status: 'new' | 'done'
   n_annotations?: number
+  n_suggestions?: number
+  uncertainty?: number | null
   prev_id?: number | null
   next_id?: number | null
   index?: number
@@ -24,6 +26,35 @@ export type AnnotationData = {
   polygon: number[] | null // flat [x1, y1, x2, y2, ...] or null for a box only
   source: Source
   score: number | null
+}
+
+export type Job = { running: boolean; kind?: string; total?: number; done?: number; found?: number; error?: string | null; seconds?: number }
+
+export type ClassStats = { final: number; found: number; shown: number; kept: number; recall: number | null; precision: number | null }
+
+export type Automation = {
+  images_done_with_ai: number
+  images_pre_labelled: number
+  final_objects: number
+  ai_shown: number
+  ai_found_share: number | null
+  accepted_unchanged_share: number | null
+  suggestions_kept_share: number | null
+  prelabel_box_ap: { AP?: number; AP50?: number }
+  per_class: Record<string, ClassStats>
+  sec_per_object: Record<string, number>
+  speedup: number | null
+  conf: number
+}
+
+export type Order = 'upload' | 'uncertain'
+
+export const loadOrder = (): Order => {
+  try {
+    return localStorage.getItem('order') === 'uncertain' ? 'uncertain' : 'upload'
+  } catch {
+    return 'upload'
+  }
 }
 
 export type LabelCount = { name: string; count: number; in_project: boolean }
@@ -57,7 +88,7 @@ export const api = {
     files.forEach((f) => fd.append('files', f))
     return req<{ added: number }>(`/api/projects/${pid}/images`, { method: 'POST', body: fd })
   },
-  image: (id: number) => req<ImageInfo>(`/api/images/${id}`),
+  image: (id: number, order: Order = 'upload') => req<ImageInfo>(`/api/images/${id}?order=${order}`),
   imageUrl: (id: number) => `/api/images/${id}/file`,
   annotations: (id: number) => req<AnnotationData[]>(`/api/images/${id}/annotations`),
   save: (id: number, anns: AnnotationData[], done = false) =>
@@ -66,6 +97,12 @@ export const api = {
     req<{ suggestions: AnnotationData[]; ms: number; encode_ms: number; note?: string }>(`/api/images/${id}/suggest?conf=${conf}`, { method: 'POST' }),
   click: (id: number, points: number[][], labels: number[], box?: number[]) =>
     req<{ polygon: number[] | null; bbox: number[] | null; ms: number }>(`/api/images/${id}/click`, json('POST', { points, labels, box: box ?? null })),
+  predictions: (id: number) => req<(AnnotationData & { kind: string })[]>(`/api/images/${id}/predictions`),
+  similar: (id: number, box: number[], class_name: string, scope: 'image' | 'project', conf = 0.3) =>
+    req<{ suggestions?: AnnotationData[]; ms?: number } & Job>(`/api/images/${id}/similar`, json('POST', { box, class_name, scope, conf })),
+  autolabel: (pid: number) => req<Job>(`/api/projects/${pid}/autolabel`, { method: 'POST' }),
+  job: (pid: number) => req<Job>(`/api/projects/${pid}/job`),
+  automation: (pid: number) => req<Automation>(`/api/projects/${pid}/automation`),
   labels: (pid: number) => req<LabelCount[]>(`/api/projects/${pid}/labels`),
   renameLabel: (pid: number, old: string, name: string) =>
     req<{ project: Project; annotations_updated: number }>(`/api/projects/${pid}/labels/rename`, json('POST', { old, new: name })),

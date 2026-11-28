@@ -35,6 +35,11 @@ def test_export_and_effort():
         assert det[0] == "0 0.200000 0.300000 0.200000 0.200000"
         assert len(z.read(f"yolo/labels/segment/{stem}.txt").decode().splitlines()[1].split()) == 9
         assert f"images/{stem}.png" in z.namelist()
+        import xml.etree.ElementTree as ET
+        voc = ET.fromstring(z.read(f"voc/Annotations/{stem}.xml"))
+        assert [o.find("name").text for o in voc.iter("object")] == ["cat", "dog"]
+        bb = voc.find("object/bndbox")
+        assert [int(bb.find(k).text) for k in ("xmin", "ymin", "xmax", "ymax")] == [11, 11, 30, 20]
 
         c.post(f"/api/images/{iid}/effort", json={"mode": "assisted", "seconds": 12, "clicks": 6})
         summ = c.get(f"/api/projects/{p['id']}/effort").json()

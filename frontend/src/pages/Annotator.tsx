@@ -2,7 +2,7 @@ import type Konva from 'konva'
 import { useEffect, useRef, useState } from 'react'
 import { Circle, Image as KImage, Layer, Line, Rect, Stage, Transformer } from 'react-konva'
 import useImage from 'use-image'
-import { api, colorFor, type AnnotationData, type ImageInfo, type Project } from '../api'
+import { api, colorFor, loadOrder, type AnnotationData, type ImageInfo, type Project } from '../api'
 import { go } from '../App'
 import { EffortTracker } from '../effort'
 
@@ -24,6 +24,14 @@ const bboxOf = (poly: number[]) => {
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10
+
+const iou = (a: number[], b: number[]) => {
+  const iw = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]))
+  const ih = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]))
+  const inter = iw * ih
+  const union = a[2] * a[3] + b[2] * b[3] - inter
+  return union > 0 ? inter / union : 0
+}
 
 const loadMode = (): Mode => {
   try {
@@ -64,12 +72,19 @@ export default function Annotator({ projectId, imageId }: { projectId: number; i
   useEffect(() => {
     const tracker = effort.current
     ;(async () => {
-      const [i, p, saved] = await Promise.all([api.image(imageId), api.project(projectId), api.annotations(imageId)])
+      const [i, p, saved] = await Promise.all([api.image(imageId, loadOrder()), api.project(projectId), api.annotations(imageId)])
       setInfo(i)
       setProject(p)
       setCurrentClass((c) => c || p.classes[0] || 'object')
       setAnns(saved.map((a) => withKey(a, 'accepted')))
-      if (loadMode() === 'assisted' && saved.length === 0) runSuggest()
+      if (loadMode() === 'assisted' && saved.length === 0) {
+        // use stored pre-labels (batch run or an earlier visit) when there are any, otherwise ask the AI now
+        const pre = await api.predictions(imageId)
+        if (pre.length) {
+          setAnns(pre.map(({ kind: _kind, ...a }) => withKey(a, 'suggested')))
+          setBusy(`${pre.filter((x) => (x.score ?? 0) >= 0.25).length} pre-labels loaded`)
+        } else runSuggest()
+      }
     })()
     return () => tracker.stop()
   }, [imageId, projectId])
@@ -210,6 +225,25 @@ export default function Annotator({ projectId, imageId }: { projectId: number; i
     }
   }
 
+  // find similar: the selected object becomes a visual example
+  const findSimilar = async (scope: 'image' | 'project') => {
+    const a = anns.find((x) => x.key === selected)
+    if (!a || mode !== 'assisted') return
+    setBusy(scope === 'image' ? 'Looking for similar objects…' : 'Starting search in all images…')
+    try {
+      const r = await api.similar(imageId, a.bbox, a.class_name, scope)
+      if (scope === 'image') {
+        const fresh = (r.suggestions ?? []).filter((sg) => !anns.some((x) => iou(x.bbox, sg.bbox) > 0.5))
+        setAnns((list) => [...list, ...fresh.map((sg) => withKey(sg, 'suggested'))])
+        setBusy(`Similar to this ${a.class_name}: ${fresh.length} new suggestions in ${r.ms} ms`)
+      } else {
+        setBusy(`Searching ${r.total ?? 0} other images for "${a.class_name}". Results appear as pre-labels; progress is on the project page.`)
+      }
+    } catch (e) {
+      setBusy(`AI error: ${e}`)
+    }
+  }
+
   // labels are the project's own: add one without leaving the editor
   const addLabel = async () => {
     if (!project) return
@@ -331,6 +365,7 @@ export default function Annotator({ projectId, imageId }: { projectId: number; i
     else if (k === 'a' && mode === 'assisted') setTool('click')
     else if (k === 'y' && suggestions.length) acceptAll()
     else if (k === 'm' && selected != null) boxToMask(selected)
+    else if (k === 'f' && selected != null) findSimilar(e.shiftKey ? 'project' : 'image')
     else if (k === 'enter') {
       if (polyDraft.length) finishPolygon()
       else if (clickMask) commitClickMask()
@@ -541,6 +576,13 @@ export default function Annotator({ projectId, imageId }: { projectId: number; i
               <button onClick={rejectAll}>Reject all</button>
             </div>
           )}
+          {mode === 'assisted' && selected != null && anns.some((x) => x.key === selected) && (
+            <div className="row similar">
+              <span className="grow muted">Find more like the selected object:</span>
+              <button onClick={() => findSimilar('image')} title="F">This image</button>
+              <button onClick={() => findSimilar('project')} title="Shift+F">All images</button>
+            </div>
+          )}
           <ul className="ann-list">
             {shown.map((a) => (
               <li key={a.key} className={`${a.key === selected ? 'sel' : ''} ${a.status}`} onClick={() => setSelected(a.key)}>
@@ -591,7 +633,7 @@ export default function Annotator({ projectId, imageId }: { projectId: number; i
           </ul>
           <details className="help">
             <summary>Shortcuts</summary>
-            <p>V select · B box · P polygon · A AI mask (click the object, drag a rough box, right-click or Shift-click marks background) · M box → mask · Enter finish · Esc cancel · Y accept all · 1–9 class · Del delete · ← → previous / next (saves) · Cmd+S save. Double-click a polygon corner to remove it.</p>
+            <p>V select · B box · P polygon · A AI mask (click the object, drag a rough box, right-click or Shift-click marks background) · M box → mask · F find similar here (Shift+F in all images) · Enter finish · Esc cancel · Y accept all · 1–9 class · Del delete · ← → previous / next (saves) · Cmd+S save. Double-click a polygon corner to remove it.</p>
           </details>
         </aside>
       </div>

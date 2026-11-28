@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, colorFor, type EffortSummary, type ImageInfo, type LabelCount, type Project } from '../api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, colorFor, loadOrder, type Automation, type EffortSummary, type ImageInfo, type Job, type LabelCount, type Order, type Project } from '../api'
 import { go } from '../App'
 
 export default function ProjectPage({ projectId }: { projectId: number }) {
@@ -9,6 +9,10 @@ export default function ProjectPage({ projectId }: { projectId: number }) {
   const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [labels, setLabels] = useState<LabelCount[]>([])
+  const [job, setJob] = useState<Job>({ running: false })
+  const [auto, setAuto] = useState<Automation | null>(null)
+  const [order, setOrderState] = useState<Order>(loadOrder)
+  const poll = useRef<number | null>(null)
   const [newLabel, setNewLabel] = useState('')
   const [editing, setEditing] = useState<{ old: string; value: string } | null>(null)
 
@@ -18,7 +22,48 @@ export default function ProjectPage({ projectId }: { projectId: number }) {
     setLabels(await api.labels(projectId))
     setImages(await api.images(projectId))
     setEffort(await api.effort(projectId))
+    setAuto(await api.automation(projectId))
   }, [projectId])
+
+  // ---------- background AI jobs (batch pre-labelling, find similar) ----------
+  const watchJob = useCallback(() => {
+    if (poll.current) return
+    poll.current = window.setInterval(async () => {
+      const j = await api.job(projectId)
+      setJob(j)
+      if (!j.running) {
+        window.clearInterval(poll.current!)
+        poll.current = null
+        load()
+      }
+    }, 1000)
+  }, [projectId, load])
+
+  useEffect(() => {
+    api.job(projectId).then((j) => {
+      setJob(j)
+      if (j.running) watchJob()
+    })
+    return () => {
+      if (poll.current) window.clearInterval(poll.current)
+      poll.current = null
+    }
+  }, [projectId, watchJob])
+
+  const autolabel = async () => {
+    const j = await api.autolabel(projectId)
+    setJob(j)
+    if (j.running) watchJob()
+  }
+
+  const setOrder = (o: Order) => {
+    setOrderState(o)
+    try {
+      localStorage.setItem('order', o)
+    } catch {
+      /* keep it in memory only */
+    }
+  }
 
   useEffect(() => {
     load()
@@ -72,7 +117,19 @@ export default function ProjectPage({ projectId }: { projectId: number }) {
 
   if (!project) return <main className="page">Loading…</main>
   const done = images.filter((i) => i.status === 'done').length
-  const firstOpen = images.find((i) => i.status !== 'done') ?? images[0]
+  // review queue: not-done images first, most uncertain first (never pre-labelled counts as most uncertain)
+  const sorted =
+    order === 'uncertain'
+      ? [...images].sort(
+          (a, b) =>
+            Number(a.status === 'done') - Number(b.status === 'done') ||
+            (b.uncertainty ?? 2) - (a.uncertainty ?? 2) ||
+            a.id - b.id,
+        )
+      : images
+  const firstOpen = sorted.find((i) => i.status !== 'done') ?? sorted[0]
+  const preLabelled = images.filter((i) => i.uncertainty != null).length
+  const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)}%`)
 
   return (
     <main className="page">
@@ -89,7 +146,7 @@ export default function ProjectPage({ projectId }: { projectId: number }) {
         </div>
       </div>
       <p className="muted">
-        {images.length} images · {done} done · export gives COCO JSON and YOLO labels (boxes and masks), zipped with the images
+        {images.length} images · {done} done · {preLabelled} pre-labelled by AI · export gives COCO JSON, YOLO (boxes and masks) and Pascal VOC, zipped with the images
       </p>
 
       <section
@@ -167,6 +224,59 @@ export default function ProjectPage({ projectId }: { projectId: number }) {
         </div>
       </section>
 
+      <section className="panel">
+        <div className="row spread">
+          <h2>AI pre-labelling</h2>
+          <button className="primary" disabled={job.running || images.length === 0 || project.classes.length === 0} onClick={autolabel}>
+            Pre-label all images with AI
+          </button>
+        </div>
+        <p className="muted">
+          Runs the AI on every image that is not done and has no labels yet, using the labels above. The results open as suggestions
+          in the editor, ready to accept or fix. Select an object in the editor and press Shift+F to find similar objects in all images.
+        </p>
+        {job.kind && (
+          <div className="job">
+            <div className="bar"><div style={{ width: `${job.total ? (100 * (job.done ?? 0)) / job.total : 100}%` }} /></div>
+            <span className="muted">
+              {job.kind === 'similar' ? 'Find similar' : 'Pre-labelling'}: {job.done}/{job.total} images · {job.found} objects found
+              {!job.running && job.seconds != null ? ` · finished in ${job.seconds} s` : ''}
+              {job.error ? ` · error: ${job.error}` : ''}
+            </span>
+          </div>
+        )}
+      </section>
+
+      {auto && auto.images_done_with_ai > 0 && (
+        <section className="panel">
+          <h2>Automation</h2>
+          <p className="muted">
+            On the {auto.images_done_with_ai} finished images that had AI pre-labels, compared with the final labels you approved
+            (a match is the same label with box overlap of at least 0.5; suggestions shown from confidence {auto.conf}).
+          </p>
+          <div className="kpis">
+            <div><strong>{pct(auto.ai_found_share)}</strong><span>of final objects the AI had already proposed</span></div>
+            <div><strong>{pct(auto.accepted_unchanged_share)}</strong><span>accepted without any change</span></div>
+            <div><strong>{pct(auto.suggestions_kept_share)}</strong><span>of shown suggestions kept</span></div>
+            <div><strong>{auto.prelabel_box_ap.AP50 != null ? auto.prelabel_box_ap.AP50.toFixed(2) : '–'}</strong><span>pre-label box AP50 (AP {auto.prelabel_box_ap.AP?.toFixed(2) ?? '–'})</span></div>
+            <div><strong>{auto.speedup != null ? `${auto.speedup}×` : '–'}</strong><span>faster per object than manual</span></div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Label</th><th>Final objects</th><th>AI found</th><th>Recall</th><th>Precision</th></tr>
+            </thead>
+            <tbody>
+              {Object.entries(auto.per_class).filter(([, c]) => c.final || c.shown).map(([name, c]) => (
+                <tr key={name}>
+                  <td><span className="dot" style={{ background: colorFor(name, project.classes) }} /> {name}</td>
+                  <td>{c.final}</td><td>{c.found}</td><td>{pct(c.recall)}</td><td>{pct(c.precision)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       {Object.keys(effort).length > 0 && (
         <section className="panel">
           <h2>Effort: manual vs assisted</h2>
@@ -186,13 +296,30 @@ export default function ProjectPage({ projectId }: { projectId: number }) {
         </section>
       )}
 
+      <div className="row spread">
+        <h2>Images</h2>
+        <label className="row">
+          Order
+          <select value={order} onChange={(e) => setOrder(e.target.value as Order)}>
+            <option value="upload">Upload order</option>
+            <option value="uncertain">Review queue: most uncertain first</option>
+          </select>
+        </label>
+      </div>
       <ul className="grid">
-        {images.map((img) => (
+        {sorted.map((img) => (
           <li key={img.id} className={`thumb ${img.status}`} onClick={() => go(`/p/${projectId}/img/${img.id}`)}>
             <div className="thumb-img" role="img" aria-label={img.filename} style={{ backgroundImage: `url(${api.imageUrl(img.id)})` }} />
             <div className="thumb-meta">
               <span title={img.filename}>{img.filename}</span>
-              <span>{img.status === 'done' ? '✓' : ''} {img.n_annotations ?? 0}</span>
+              <span>
+                {img.status === 'done' ? '✓' : ''} {img.n_annotations ?? 0}
+                {img.status !== 'done' && img.uncertainty != null && (
+                  <span className="badge" title="AI suggestions · share of them the AI is unsure about">
+                    {' '}AI {img.n_suggestions} · {Math.round(img.uncertainty * 100)}% unsure
+                  </span>
+                )}
+              </span>
             </div>
           </li>
         ))}

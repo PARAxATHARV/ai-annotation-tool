@@ -37,6 +37,20 @@ class Annotation(SQLModel, table=True):
     score: Optional[float] = None
 
 
+class Prediction(SQLModel, table=True):
+    """Raw AI output for an image, kept separately from the human-approved annotations.
+    It lets the editor open with pre-labels instantly, drives the review queue
+    (uncertainty) and lets us measure how good the pre-labels were against the final labels."""
+    id: Optional[int] = Field(default=None, primary_key=True)
+    image_id: int = Field(foreign_key="image.id", index=True)
+    class_name: str
+    bbox: list[float] = Field(sa_column=Column(JSON))
+    polygon: Optional[list[float]] = Field(default=None, sa_column=Column(JSON))
+    score: float
+    kind: str = "text"  # text = prompted by label names | visual = "find similar" from an example
+    created_at: datetime = Field(default_factory=now)
+
+
 class EffortLog(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     image_id: int = Field(foreign_key="image.id", index=True)
