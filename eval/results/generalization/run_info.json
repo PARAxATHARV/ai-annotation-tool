@@ -1,0 +1,28 @@
+{
+  "script": "eval_generalization.py",
+  "command": "eval/eval_generalization.py --n 100",
+  "date_utc": "2026-11-29T17:37:04+00:00",
+  "git_commit": "a254406",
+  "git_dirty": true,
+  "device": "mps",
+  "machine": "Darwin arm64 (arm)",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "ultralytics": "8.4.220",
+  "settings": {
+    "datasets": [
+      "crack-seg",
+      "carparts-seg",
+      "african-wildlife",
+      "medical-pills"
+    ],
+    "images_per_dataset": 100,
+    "seed": 42,
+    "split": "val",
+    "yolo_weights": "yoloe-11s-seg.pt",
+    "sam_weights": "mobile_sam.pt",
+    "labels": "dataset class names, underscores -> spaces",
+    "suggest_conf_for_ap": 0.001,
+    "editor_conf": 0.25
+  }
+}

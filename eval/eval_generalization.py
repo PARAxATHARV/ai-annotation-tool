@@ -99,6 +99,14 @@ def yolo_to_coco(d: Path, names: list[str], n: int, seed: int) -> dict:
     return coco
 
 
+def best_f1(gt, by_img, grid=(0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5)) -> dict:
+    """Precision / recall at the confidence with the best F1 on this dataset."""
+    def f1(r):
+        return 2 * r["precision"] * r["recall"] / (r["precision"] + r["recall"]) if r["precision"] + r["recall"] else 0.0
+    best = max((precision_recall(gt, by_img, c) for c in grid), key=f1)
+    return {**best, "f1": round(f1(best), 4)}
+
+
 def evaluate(ai: Assistant, name: str, cfg: dict, d: Path, n: int, seed: int) -> dict:
     labels = [c.replace("_", " ") for c in cfg["names"]]  # plain words, as a user would type them
     data = yolo_to_coco(d, cfg["names"], n, seed)
@@ -123,6 +131,8 @@ def evaluate(ai: Assistant, name: str, cfg: dict, d: Path, n: int, seed: int) ->
         out = {"images": len(data["images"]), "objects": len(data["annotations"]), "labels": labels,
                "box": run_coco_eval(gt, box_res, "bbox"),
                "at_conf_0.25": precision_recall(gt, by_img, 0.25),
+               # new classes often get lower scores: the Min conf a user would set for this project
+               "best_f1_conf": best_f1(gt, by_img),
                "ms_per_image": round(float(np.mean(ms)), 1) if ms else None,
                "classes_known_to_coco_only_detector": sorted(set(cfg["names"]) & COCO_80)}
         if cfg["masks"]:
@@ -173,6 +183,7 @@ def main():
         print(f"   box AP50 {r['box']['AP50']:.3f}  AP {r['box']['AP']:.3f}"
               + (f"  mask AP {r['mask']['AP']:.3f}" if "mask" in r else "")
               + f"  P/R@0.25 {r['at_conf_0.25']['precision']:.2f}/{r['at_conf_0.25']['recall']:.2f}"
+              + f"  best P/R@{r['best_f1_conf']['conf']} {r['best_f1_conf']['precision']:.2f}/{r['best_f1_conf']['recall']:.2f}"
               + (f"  SAM box->mask IoU {r['sam_box_to_mask']['mean_iou']}" if "sam_box_to_mask" in r else ""))
     (out / "generalization.json").write_text(json.dumps(results, indent=2))
     save_run_info(out, "eval_generalization.py", {"datasets": list(results), "images_per_dataset": args.n, "seed": args.seed,

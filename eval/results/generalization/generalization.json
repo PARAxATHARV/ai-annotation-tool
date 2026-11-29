@@ -1,0 +1,228 @@
+{
+  "crack-seg": {
+    "images": 100,
+    "objects": 124,
+    "labels": [
+      "crack"
+    ],
+    "box": {
+      "AP": 0.0345,
+      "AP50": 0.0614,
+      "AP75": 0.0362,
+      "AP_small": 0.1128,
+      "AP_medium": 0.0488,
+      "AP_large": 0.0,
+      "AR1": 0.0685,
+      "AR10": 0.246,
+      "AR100": 0.3194,
+      "AR_small": 0.2667,
+      "AR_medium": 0.3448,
+      "AR_large": 0.0
+    },
+    "at_conf_0.25": {
+      "conf": 0.25,
+      "precision": 0.0,
+      "recall": 0.0,
+      "tp": 0,
+      "fp": 0,
+      "gt": 124
+    },
+    "best_f1_conf": {
+      "conf": 0.02,
+      "precision": 0.1525,
+      "recall": 0.0726,
+      "tp": 9,
+      "fp": 50,
+      "gt": 124,
+      "f1": 0.0984
+    },
+    "ms_per_image": 66.7,
+    "classes_known_to_coco_only_detector": [],
+    "mask": {
+      "AP": 0.0031,
+      "AP50": 0.016,
+      "AP75": 0.0002,
+      "AP_small": 0.004,
+      "AP_medium": 0.0081,
+      "AP_large": 0.0,
+      "AR1": 0.0185,
+      "AR10": 0.0435,
+      "AR100": 0.0581,
+      "AR_small": 0.0278,
+      "AR_medium": 0.0713,
+      "AR_large": 0.0
+    },
+    "sam_box_to_mask": {
+      "n": 124,
+      "mean_iou": 0.2717,
+      "share_iou_ge_0.75": 0.0
+    }
+  },
+  "carparts-seg": {
+    "images": 100,
+    "objects": 521,
+    "labels": [
+      "back bumper",
+      "back door",
+      "back glass",
+      "back left door",
+      "back left light",
+      "back light",
+      "back right door",
+      "back right light",
+      "front bumper",
+      "front door",
+      "front glass",
+      "front left door",
+      "front left light",
+      "front light",
+      "front right door",
+      "front right light",
+      "hood",
+      "left mirror",
+      "object",
+      "right mirror",
+      "tailgate",
+      "trunk",
+      "wheel"
+    ],
+    "box": {
+      "AP": 0.0048,
+      "AP50": 0.0087,
+      "AP75": 0.0047,
+      "AP_small": 0.0055,
+      "AP_medium": 0.0103,
+      "AP_large": 0.0047,
+      "AR1": 0.026,
+      "AR10": 0.0852,
+      "AR100": 0.0919,
+      "AR_small": 0.0108,
+      "AR_medium": 0.0977,
+      "AR_large": 0.0671
+    },
+    "at_conf_0.25": {
+      "conf": 0.25,
+      "precision": 0.0556,
+      "recall": 0.0077,
+      "tp": 4,
+      "fp": 68,
+      "gt": 521
+    },
+    "best_f1_conf": {
+      "conf": 0.1,
+      "precision": 0.0566,
+      "recall": 0.0288,
+      "tp": 15,
+      "fp": 250,
+      "gt": 521,
+      "f1": 0.0382
+    },
+    "ms_per_image": 117.3,
+    "classes_known_to_coco_only_detector": [],
+    "mask": {
+      "AP": 0.0056,
+      "AP50": 0.0104,
+      "AP75": 0.0052,
+      "AP_small": 0.004,
+      "AP_medium": 0.0118,
+      "AP_large": 0.0054,
+      "AR1": 0.028,
+      "AR10": 0.0916,
+      "AR100": 0.0941,
+      "AR_small": 0.0077,
+      "AR_medium": 0.1221,
+      "AR_large": 0.0658
+    },
+    "sam_box_to_mask": {
+      "n": 400,
+      "mean_iou": 0.7514,
+      "share_iou_ge_0.75": 0.665
+    }
+  },
+  "african-wildlife": {
+    "images": 100,
+    "objects": 165,
+    "labels": [
+      "buffalo",
+      "elephant",
+      "rhino",
+      "zebra"
+    ],
+    "box": {
+      "AP": 0.3825,
+      "AP50": 0.5163,
+      "AP75": 0.4501,
+      "AP_small": 0.2163,
+      "AP_medium": 0.3466,
+      "AP_large": 0.4069,
+      "AR1": 0.3136,
+      "AR10": 0.5052,
+      "AR100": 0.5062,
+      "AR_small": 0.2167,
+      "AR_medium": 0.4083,
+      "AR_large": 0.5293
+    },
+    "at_conf_0.25": {
+      "conf": 0.25,
+      "precision": 0.6164,
+      "recall": 0.5939,
+      "tp": 98,
+      "fp": 61,
+      "gt": 165
+    },
+    "best_f1_conf": {
+      "conf": 0.25,
+      "precision": 0.6164,
+      "recall": 0.5939,
+      "tp": 98,
+      "fp": 61,
+      "gt": 165,
+      "f1": 0.6049
+    },
+    "ms_per_image": 73.5,
+    "classes_known_to_coco_only_detector": [
+      "elephant",
+      "zebra"
+    ]
+  },
+  "medical-pills": {
+    "images": 23,
+    "objects": 399,
+    "labels": [
+      "pill"
+    ],
+    "box": {
+      "AP": 0.3227,
+      "AP50": 0.7529,
+      "AP75": 0.1628,
+      "AP_small": -1.0,
+      "AP_medium": 0.0114,
+      "AP_large": 0.3479,
+      "AR1": 0.0326,
+      "AR10": 0.2649,
+      "AR100": 0.4832,
+      "AR_small": -1.0,
+      "AR_medium": 0.1714,
+      "AR_large": 0.4888
+    },
+    "at_conf_0.25": {
+      "conf": 0.25,
+      "precision": 0.0,
+      "recall": 0.0,
+      "tp": 0,
+      "fp": 0,
+      "gt": 399
+    },
+    "best_f1_conf": {
+      "conf": 0.02,
+      "precision": 0.9524,
+      "recall": 0.0501,
+      "tp": 20,
+      "fp": 1,
+      "gt": 399,
+      "f1": 0.0952
+    },
+    "ms_per_image": 92.0,
+    "classes_known_to_coco_only_detector": []
+  }
+}
