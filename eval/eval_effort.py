@@ -12,17 +12,28 @@ an image with "Done & next". Then:
 import argparse
 import csv
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 
+from run_info import save_run_info
+
+PLAN_PREFIX = re.compile(r"^\d+_(manual|assisted)_")  # added by make_effort_split.py
+
+
+def coco_name(filename: str) -> str:
+    return PLAN_PREFIX.sub("", Path(filename).name)
+
 
 def load(db_path, project_id):
     con = sqlite3.connect(db_path)
     con.row_factory = sqlite3.Row
     images = {r["id"]: dict(r) for r in con.execute("SELECT * FROM image WHERE project_id = ?", (project_id,))}
+    row = con.execute("SELECT classes FROM project WHERE id = ?", (project_id,)).fetchone()
+    classes = json.loads(row["classes"]) if row and row["classes"] else []
     anns = defaultdict(list)
     for r in con.execute("SELECT a.* FROM annotation a JOIN image i ON a.image_id = i.id WHERE i.project_id = ?", (project_id,)):
         d = dict(r)
@@ -32,11 +43,12 @@ def load(db_path, project_id):
     logs = defaultdict(list)
     for r in con.execute("SELECT e.* FROM effortlog e JOIN image i ON e.image_id = i.id WHERE i.project_id = ? ORDER BY e.id", (project_id,)):
         logs[r["image_id"]].append(dict(r))
-    return images, anns, logs
+    return images, anns, logs, classes
 
 
-def label_quality(gt_path, images, anns, img_ids):
-    """Score the saved labels of the given images against COCO ground truth (box and mask AP)."""
+def label_quality(gt_path, images, anns, img_ids, classes):
+    """Score the saved labels of the given images against COCO ground truth (box and mask AP),
+    only for the project's labels (objects of other COCO classes were never meant to be labelled)."""
     from pycocotools import mask as mask_utils
     from pycocotools.coco import COCO
     from pycocotools.cocoeval import COCOeval
@@ -46,7 +58,7 @@ def label_quality(gt_path, images, anns, img_ids):
     cat = {c["name"]: c["id"] for c in gt.dataset["categories"]}
     box_res, seg_res, gt_ids = [], [], []
     for iid in img_ids:
-        g = by_name.get(Path(images[iid]["filename"]).name)
+        g = by_name.get(coco_name(images[iid]["filename"]))
         if not g:
             continue
         gt_ids.append(g["id"])
@@ -59,16 +71,67 @@ def label_quality(gt_path, images, anns, img_ids):
                 rle = mask_utils.merge(mask_utils.frPyObjects([a["polygon"]], g["height"], g["width"]))
                 rle["counts"] = rle["counts"].decode()
                 seg_res.append({**p, "segmentation": rle})
-    out = {"images_matched": len(gt_ids)}
+    cat_ids = [cat[c] for c in classes if c in cat]
+    out = {"images_matched": len(gt_ids), "classes_scored": [c for c in classes if c in cat]}
     for kind, res in (("bbox", box_res), ("segm", seg_res)):
         if not res or not gt_ids:
             out[kind] = None
             continue
         ev = COCOeval(gt, gt.loadRes(res), kind)
         ev.params.imgIds = gt_ids
+        if cat_ids:
+            ev.params.catIds = cat_ids
         ev.evaluate(); ev.accumulate(); ev.summarize()
         out[kind] = {"AP": round(float(ev.stats[0]), 4), "AP50": round(float(ev.stats[1]), 4), "AR100": round(float(ev.stats[8]), 4)}
     return out
+
+
+def paired(rows, plan_path):
+    """Compare each manual image with its matched assisted image (same number of target objects).
+    Reports the per-pair seconds per object, how many pairs assisted won, and an exact two-sided
+    sign test (no extra packages)."""
+    from math import comb
+    plan = {r["file"].split("_", 2)[2]: r for r in csv.DictReader(open(plan_path))}
+    by_pair = defaultdict(dict)
+    for r in rows:
+        pr = plan.get(r["filename"])
+        if pr and r["objects"]:
+            by_pair[int(pr["pair_id"])][r["mode"]] = r["seconds"] / r["objects"]
+    pairs = []
+    for pid, d in sorted(by_pair.items()):
+        if "manual" in d and "assisted" in d:
+            pairs.append({"pair_id": pid, "manual_sec_per_object": round(d["manual"], 2),
+                          "assisted_sec_per_object": round(d["assisted"], 2),
+                          "ratio": round(d["manual"] / d["assisted"], 2) if d["assisted"] else None})
+    n = len(pairs)
+    diffs = [p["manual_sec_per_object"] - p["assisted_sec_per_object"] for p in pairs]  # > 0: assisted faster
+    wins, losses = sum(d > 0 for d in diffs), sum(d < 0 for d in diffs)
+    m = wins + losses  # the sign test uses only the non-tied pairs
+    k = min(wins, losses)
+    p_sign = min(1.0, 2 * sum(comb(m, i) for i in range(k + 1)) / 2 ** m) if m else None
+    # effect size: matched-pairs rank-biserial r (Wilcoxon ranks of |difference|, ties averaged),
+    # +1 = assisted faster in every pair, -1 = manual faster in every pair
+    nz = sorted((abs(d), d) for d in diffs if d != 0)
+    ranks, i = [0.0] * len(nz), 0
+    while i < len(nz):
+        j = i
+        while j + 1 < len(nz) and nz[j + 1][0] == nz[i][0]:
+            j += 1
+        ranks[i:j + 1] = [(i + j) / 2 + 1] * (j - i + 1)
+        i = j + 1
+    pos = sum(r for r, (_, d) in zip(ranks, nz) if d > 0)
+    neg = sum(r for r, (_, d) in zip(ranks, nz) if d < 0)
+    r_rb = (pos - neg) / (pos + neg) if nz else None
+    ratios = [p["ratio"] for p in pairs if p["ratio"]]
+    return {"pairs": pairs, "n_pairs": n, "n_non_tied": m, "ties": n - m,
+            "assisted_faster_in": wins, "manual_faster_in": losses,
+            "sign_test_p_two_sided": round(p_sign, 4) if p_sign is not None else None,
+            "effect_size": {
+                "median_saved_sec_per_object": round(float(np.median(diffs)), 2) if diffs else None,
+                "mean_saved_sec_per_object": round(float(np.mean(diffs)), 2) if diffs else None,
+                "median_speedup_x": round(float(np.median(ratios)), 2) if ratios else None,
+                "geometric_mean_speedup_x": round(float(np.exp(np.mean(np.log(ratios)))), 2) if ratios else None,
+                "rank_biserial_r": round(r_rb, 3) if r_rb is not None else None}}
 
 
 def main():
@@ -76,17 +139,18 @@ def main():
     ap.add_argument("--db", default="backend/data/app.db")
     ap.add_argument("--project", type=int, required=True, help="project id (the number in the app URL #/p/N)")
     ap.add_argument("--gt", default=None, help="COCO ground truth json, to score your labels")
+    ap.add_argument("--plan", default=None, help="plan.csv from make_effort_split.py, for the matched-pair comparison")
     ap.add_argument("--out", default="eval/results")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    images, anns, logs = load(args.db, args.project)
+    images, anns, logs, classes = load(args.db, args.project)
     rows = []
     for iid, ls in logs.items():
         mode = ls[0]["mode"]  # an image counts for the mode it was first labelled in
         rows.append({
-            "image_id": iid, "filename": images[iid]["filename"], "mode": mode,
+            "image_id": iid, "filename": coco_name(images[iid]["filename"]), "mode": mode,
             "objects": len(anns[iid]),
             "seconds": round(sum(l["seconds"] for l in ls), 2),
             "clicks": sum(l["clicks"] for l in ls), "keys": sum(l["keys"] for l in ls),
@@ -124,7 +188,7 @@ def main():
             "objects_drawn_by_hand": sum(r["manual_shapes"] for r in rs),
         }
         if args.gt:
-            summary[mode]["label_quality"] = label_quality(args.gt, images, anns, [r["image_id"] for r in rs])
+            summary[mode]["label_quality"] = label_quality(args.gt, images, anns, [r["image_id"] for r in rs], classes)
 
     if "manual" in summary and "assisted" in summary:
         m, a = summary["manual"], summary["assisted"]
@@ -133,7 +197,14 @@ def main():
             "speedup_x": round(m["sec_per_object"] / a["sec_per_object"], 2) if a["sec_per_object"] else None,
             "clicks_saved_per_object_pct": round(100 * (1 - a["clicks_per_object"] / m["clicks_per_object"]), 1) if m["clicks_per_object"] else None,
         }
+    if args.plan:
+        summary["matched_pairs"] = paired(rows, args.plan)
+    summary["notes"] = {"timing": "active seconds while the tab is visible, including waiting for AI responses",
+                        "study": "single-user pilot study"}
     (out / "effort_summary.json").write_text(json.dumps(summary, indent=2))
+    save_run_info(out, "eval_effort.py", {"db": args.db, "project": args.project, "labels": classes,
+                                          "images_per_mode": {k: summary[k]["images"] for k in ("manual", "assisted") if k in summary},
+                                          "gt": args.gt, "annotator": "single user (pilot study)"})
     print(json.dumps(summary, indent=2))
 
     try:

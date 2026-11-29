@@ -33,7 +33,8 @@ from pycocotools import mask as mask_utils
 from pycocotools.coco import COCO
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from eval_models import Assistant, poly_to_rle, precision_recall, run_coco_eval  # noqa: E402
+from eval_models import SAM_WEIGHTS, YOLO_WEIGHTS, Assistant, poly_to_rle, precision_recall, run_coco_eval  # noqa: E402
+from run_info import save_run_info  # noqa: E402
 
 URL = "https://github.com/ultralytics/assets/releases/download/v0.0.0/{}.zip"
 DATASETS = {
@@ -174,6 +175,10 @@ def main():
               + f"  P/R@0.25 {r['at_conf_0.25']['precision']:.2f}/{r['at_conf_0.25']['recall']:.2f}"
               + (f"  SAM box->mask IoU {r['sam_box_to_mask']['mean_iou']}" if "sam_box_to_mask" in r else ""))
     (out / "generalization.json").write_text(json.dumps(results, indent=2))
+    save_run_info(out, "eval_generalization.py", {"datasets": list(results), "images_per_dataset": args.n, "seed": args.seed,
+                                                  "split": "val", "yolo_weights": YOLO_WEIGHTS, "sam_weights": SAM_WEIGHTS,
+                                                  "labels": "dataset class names, underscores -> spaces",
+                                                  "suggest_conf_for_ap": 0.001, "editor_conf": 0.25}, ai.device)
 
     try:
         import matplotlib

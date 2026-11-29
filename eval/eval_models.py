@@ -26,8 +26,10 @@ from pycocotools.cocoeval import COCOeval
 
 BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(BACKEND))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("WEIGHTS_DIR", str(BACKEND / "weights"))  # reuse the weights the app downloaded
-from app.ai import Assistant  # noqa: E402
+from app.ai import SAM_WEIGHTS, YOLO_WEIGHTS, Assistant  # noqa: E402
+from run_info import save_run_info  # noqa: E402
 
 STAT_NAMES = ["AP", "AP50", "AP75", "AP_small", "AP_medium", "AP_large",
               "AR1", "AR10", "AR100", "AR_small", "AR_medium", "AR_large"]
@@ -217,6 +219,11 @@ def main():
     summary = {"dataset": str(data), "images": len(img_ids), "device": ai.device, "labels": labels,
                "yoloe_seg_prompted": yolo, "mobilesam_one_click_and_box": sam}
     (out / "model_quality.json").write_text(json.dumps(summary, indent=2))
+    save_run_info(out, "eval_models.py", {"dataset": str(data), "images": len(img_ids), "labels": "dataset's own class names",
+                                          "yolo_weights": YOLO_WEIGHTS, "sam_weights": SAM_WEIGHTS,
+                                          "suggest_conf_for_ap": 0.001, "editor_conf": 0.25, "match_iou": 0.5,
+                                          "sam_objects": len(rows), "box_prompt_jitter": "±10% per side, seed 0"},
+                  ai.device)
 
     try:
         import matplotlib

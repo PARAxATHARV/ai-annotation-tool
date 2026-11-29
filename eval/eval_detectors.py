@@ -26,6 +26,7 @@ from pycocotools.coco import COCO
 
 from eval_generalization import DATASETS, download, yolo_to_coco
 from eval_models import Assistant, run_coco_eval
+from run_info import save_run_info
 
 
 # ---------- detectors: each returns [(label index, [x, y, w, h], score), ...] ----------
@@ -117,10 +118,13 @@ class OWLv2Det:
         inputs = self.proc(text=[[f"a photo of a {l}" for l in labels]], images=img, return_tensors="pt").to(self.device)
         with self.torch.no_grad():
             out = self.model(**inputs)
-        side = max(img.size)  # OWLv2 pads the image to a square before resizing
-        # the image processor's method exists in old and new transformers versions
+        # (height, width) as in the official OWLv2 example: current transformers scales to the
+        # padded square itself. Very old versions (no _scale_boxes) scale by the size given, so
+        # they need the padded square's side instead.
+        from transformers.models.owlv2 import image_processing_owlv2 as ip
+        size = [img.height, img.width] if hasattr(ip, "_scale_boxes") else [max(img.size)] * 2
         res = self.proc.image_processor.post_process_object_detection(
-            out, threshold=0.01, target_sizes=self.torch.tensor([[side, side]]))[0]
+            out, threshold=0.01, target_sizes=self.torch.tensor([size]))[0]
         dets = []
         for box, score, k in zip(res["boxes"].tolist(), res["scores"].tolist(), res["labels"].tolist()):
             x0, y0, x1, y1 = box
@@ -187,6 +191,9 @@ def main():
             print(f"{dname:10s} {sname:17s} AP50 {r['AP50']:.3f}  AP {r['AP']:.3f}  {r['ms_per_image']:.0f} ms/img")
         del det
     (out / "detectors.json").write_text(json.dumps({"device": device, "results": results}, indent=2))
+    save_run_info(out, "eval_detectors.py", {"detectors": list(results), "datasets": list(sets), "images_per_dataset": args.n,
+                                             "seed": args.seed, "score_threshold": "lowest each model allows (0.001-0.05)",
+                                             "metric": "COCO box AP, median latency after warm-up"}, device)
 
     try:
         import matplotlib

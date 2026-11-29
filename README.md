@@ -69,8 +69,9 @@ python eval/prepare_coco.py --n 200 --seed 42
 #    (box/mask mAP), MobileSAM one-click and rough-box mask IoU
 python eval/eval_models.py --data eval/data/coco_val200 --out eval/results
 
-# 3. effort saved: label eval/data/coco_val200/images.zip in a new project, half in Manual and
-#    half in Assisted mode, then (N = the project number in the URL, #/p/N)
+# 3. effort saved: pick 20 images, matched by difficulty and randomly split into Manual / Assisted
+python eval/make_effort_split.py --n 20 --seed 42      # writes eval/data/effort/images and PLAN.md
+#    label them in a new project following PLAN.md, then (N = the project number in the URL, #/p/N)
 python eval/eval_effort.py --db backend/data/app.db --project N \
     --gt eval/data/coco_val200/instances.json --out eval/results
 
@@ -83,7 +84,7 @@ pip install transformers   # only for Grounding DINO and OWLv2
 python eval/eval_detectors.py --n 50 --out eval/results/detectors
 ```
 
-Results go to `eval/results/`: `model_quality.json` and `.png`, `sam_clicks.csv`, `failures/` (worst click-to-mask cases), `effort_summary.json`, `effort_per_image.csv`, `effort.png`, `generalization/` and `detectors/`.
+Results go to `eval/results/`: `model_quality.json` and `.png`, `sam_clicks.csv`, `failures/` (worst click-to-mask cases), `effort_summary.json`, `effort_per_image.csv`, `effort.png`, `generalization/` and `detectors/`. Every script also writes `run_info.json` (commit, device, versions, seed, image count, thresholds) so each number can be traced to its settings.
 
 ## Project structure
 
