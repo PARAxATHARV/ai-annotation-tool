@@ -1,0 +1,30 @@
+{
+  "script": "eval_effort.py",
+  "command": "eval/eval_effort.py --db eval/data/effort/app.db --project 2 --gt eval/data/coco_val200/instances.json --plan eval/data/effort/plan.csv --out eval/results/effort",
+  "date_utc": "2026-11-29T21:18:33+00:00",
+  "git_commit": "2edd8bf",
+  "git_dirty": true,
+  "device": null,
+  "machine": "Darwin arm64 (arm)",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "ultralytics": "8.4.220",
+  "settings": {
+    "db": "eval/data/effort/app.db",
+    "project": 2,
+    "labels": [
+      "person",
+      "car",
+      "chair",
+      "cup",
+      "bottle",
+      "dog"
+    ],
+    "images_per_mode": {
+      "manual": 10,
+      "assisted": 10
+    },
+    "gt": "eval/data/coco_val200/instances.json",
+    "annotator": "single user (pilot study)"
+  }
+}

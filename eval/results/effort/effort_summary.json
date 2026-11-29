@@ -1,0 +1,156 @@
+{
+  "manual": {
+    "images": 10,
+    "objects": 30,
+    "sec_per_image": 132.87,
+    "sec_per_object": 44.29,
+    "clicks_per_object": 19.63,
+    "edits_per_object": 2.3,
+    "suggestions_accepted": 0,
+    "suggestions_rejected": 0,
+    "objects_from_yolo": 0,
+    "objects_from_sam": 0,
+    "objects_drawn_by_hand": 30,
+    "label_quality": {
+      "images_matched": 10,
+      "classes_scored": [
+        "person",
+        "car",
+        "chair",
+        "cup",
+        "bottle",
+        "dog"
+      ],
+      "bbox": {
+        "AP": 0.492,
+        "AP50": 0.6257,
+        "AR100": 0.5095
+      },
+      "segm": {
+        "AP": 0.407,
+        "AP50": 0.6109,
+        "AR100": 0.4284
+      }
+    }
+  },
+  "assisted": {
+    "images": 10,
+    "objects": 27,
+    "sec_per_image": 31.36,
+    "sec_per_object": 11.61,
+    "clicks_per_object": 3.26,
+    "edits_per_object": 0.48,
+    "suggestions_accepted": 25,
+    "suggestions_rejected": 1,
+    "objects_from_yolo": 25,
+    "objects_from_sam": 0,
+    "objects_drawn_by_hand": 2,
+    "label_quality": {
+      "images_matched": 10,
+      "classes_scored": [
+        "person",
+        "car",
+        "chair",
+        "cup",
+        "bottle",
+        "dog"
+      ],
+      "bbox": {
+        "AP": 0.5787,
+        "AP50": 0.7048,
+        "AR100": 0.5939
+      },
+      "segm": {
+        "AP": 0.5402,
+        "AP50": 0.7003,
+        "AR100": 0.5549
+      }
+    }
+  },
+  "comparison": {
+    "time_saved_per_object_pct": 73.8,
+    "speedup_x": 3.81,
+    "clicks_saved_per_object_pct": 83.4
+  },
+  "matched_pairs": {
+    "pairs": [
+      {
+        "pair_id": 1,
+        "manual_sec_per_object": 75.35,
+        "assisted_sec_per_object": 3.05,
+        "ratio": 24.7
+      },
+      {
+        "pair_id": 2,
+        "manual_sec_per_object": 23.55,
+        "assisted_sec_per_object": 10.55,
+        "ratio": 2.23
+      },
+      {
+        "pair_id": 3,
+        "manual_sec_per_object": 48.05,
+        "assisted_sec_per_object": 55.23,
+        "ratio": 0.87
+      },
+      {
+        "pair_id": 4,
+        "manual_sec_per_object": 42.15,
+        "assisted_sec_per_object": 1.52,
+        "ratio": 27.73
+      },
+      {
+        "pair_id": 5,
+        "manual_sec_per_object": 38.4,
+        "assisted_sec_per_object": 3.43,
+        "ratio": 11.18
+      },
+      {
+        "pair_id": 6,
+        "manual_sec_per_object": 40.1,
+        "assisted_sec_per_object": 11.1,
+        "ratio": 3.61
+      },
+      {
+        "pair_id": 7,
+        "manual_sec_per_object": 36.73,
+        "assisted_sec_per_object": 4.2,
+        "ratio": 8.75
+      },
+      {
+        "pair_id": 8,
+        "manual_sec_per_object": 124.73,
+        "assisted_sec_per_object": 14.6,
+        "ratio": 8.54
+      },
+      {
+        "pair_id": 9,
+        "manual_sec_per_object": 34.54,
+        "assisted_sec_per_object": 3.66,
+        "ratio": 9.44
+      },
+      {
+        "pair_id": 10,
+        "manual_sec_per_object": 16.05,
+        "assisted_sec_per_object": 14.5,
+        "ratio": 1.11
+      }
+    ],
+    "n_pairs": 10,
+    "n_non_tied": 10,
+    "ties": 0,
+    "assisted_faster_in": 9,
+    "manual_faster_in": 1,
+    "sign_test_p_two_sided": 0.0215,
+    "effect_size": {
+      "median_saved_sec_per_object": 31.7,
+      "mean_saved_sec_per_object": 35.78,
+      "median_speedup_x": 8.64,
+      "geometric_mean_speedup_x": 5.79,
+      "rank_biserial_r": 0.927
+    }
+  },
+  "notes": {
+    "timing": "active seconds while the tab is visible, including waiting for AI responses",
+    "study": "single-user pilot study"
+  }
+}
