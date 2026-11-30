@@ -1,0 +1,20 @@
+<annotation>
+  <folder>images</folder>
+  <filename>17_12_manual_000000157418.jpg</filename>
+  <size><width>480</width><height>640</height><depth>3</depth></size>
+  <segmented>0</segmented>
+  <object>
+    <name>bottle</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>44</xmin><ymin>29</ymin><xmax>172</xmax><ymax>308</ymax></bndbox>
+  </object>
+  <object>
+    <name>cup</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>157</xmin><ymin>183</ymin><xmax>215</xmax><ymax>253</ymax></bndbox>
+  </object>
+</annotation>

@@ -1,0 +1,13 @@
+<annotation>
+  <folder>images</folder>
+  <filename>13_08_assisted_000000076547.jpg</filename>
+  <size><width>640</width><height>480</height><depth>3</depth></size>
+  <segmented>0</segmented>
+  <object>
+    <name>person</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>418</xmin><ymin>209</ymin><xmax>578</xmax><ymax>458</ymax></bndbox>
+  </object>
+</annotation>

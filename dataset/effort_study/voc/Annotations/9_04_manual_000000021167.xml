@@ -1,0 +1,20 @@
+<annotation>
+  <folder>images</folder>
+  <filename>9_04_manual_000000021167.jpg</filename>
+  <size><width>426</width><height>640</height><depth>3</depth></size>
+  <segmented>0</segmented>
+  <object>
+    <name>person</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>36</xmin><ymin>124</ymin><xmax>204</xmax><ymax>628</ymax></bndbox>
+  </object>
+  <object>
+    <name>person</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>188</xmin><ymin>35</ymin><xmax>424</xmax><ymax>636</ymax></bndbox>
+  </object>
+</annotation>

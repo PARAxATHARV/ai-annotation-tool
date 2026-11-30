@@ -1,0 +1,20 @@
+<annotation>
+  <folder>images</folder>
+  <filename>25_20_assisted_000000060449.jpg</filename>
+  <size><width>480</width><height>640</height><depth>3</depth></size>
+  <segmented>0</segmented>
+  <object>
+    <name>chair</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>2</xmin><ymin>523</ymin><xmax>42</xmax><ymax>639</ymax></bndbox>
+  </object>
+  <object>
+    <name>chair</name>
+    <pose>Unspecified</pose>
+    <truncated>0</truncated>
+    <difficult>0</difficult>
+    <bndbox><xmin>366</xmin><ymin>534</ymin><xmax>479</xmax><ymax>639</ymax></bndbox>
+  </object>
+</annotation>

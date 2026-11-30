@@ -1,0 +1,10 @@
+path: .
+train: ../images
+val: ../images
+names:
+  0: person
+  1: car
+  2: chair
+  3: cup
+  4: bottle
+  5: dog

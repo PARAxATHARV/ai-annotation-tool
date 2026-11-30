@@ -55,7 +55,7 @@ Wildlife works like COCO. Pills are ranked well but with very low scores, so a f
 | Clicks per object | 19.6 | 3.3 |
 | Label quality vs COCO, box AP50 | 0.63 | 0.70 |
 
-Assisted labelling was **3.8× faster per object** with 83% fewer clicks and no loss in label quality. It was faster in 9 of 10 matched pairs (exact sign test p = 0.021; median per-pair speed-up 8.6×, rank-biserial r = 0.93). Times include waiting for the AI. The labelled set is exported as a dataset (images + COCO, YOLO and VOC labels).
+Assisted labelling was **3.8× faster per object** with 83% fewer clicks and no loss in label quality. It was faster in 9 of 10 matched pairs (exact sign test p = 0.021; median per-pair speed-up 8.6×, rank-biserial r = 0.93). Times include waiting for the AI. The labelled set is exported as a dataset (images + COCO, YOLO and VOC labels) and is included in [`dataset/`](dataset/).
 
 ## Run it (one command)
 
