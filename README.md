@@ -14,6 +14,49 @@ Automation on top of the models:
 
 Annotations are saved in SQLite and exported as **COCO JSON**, **YOLO** labels (detect and segment) and **Pascal VOC** XML, zipped with the images. The app logs time, clicks and edits per image in **manual** and **assisted** mode, so the effort saved can be measured.
 
+## Compliance with assignment rules
+
+- The editor, backend, annotation and export logic, automation features and evaluation scripts were implemented for this project.
+- YOLOE and MobileSAM run locally from downloaded pretrained weights; no data leaves the machine.
+- No hosted AI API, CVAT, Label Studio, Roboflow or other annotation product is used, forked or wrapped.
+
+## Results
+
+All numbers below come from the scripts in `eval/` and are saved in `eval/results/` together with a `run_info.json` per run. They were measured natively on an Apple M4 with the MPS GPU backend (Ultralytics 8.4.220). Docker is the reproducible deployment route; it runs inference on the CPU, so speeds there will be slower than the timings below, while accuracy should match closely (small numeric differences between CPU and MPS are possible).
+
+**Model quality on COCO** (200 val2017 images, 1,433 objects, all 80 class names typed as labels)
+
+| Measure | Value |
+| --- | --- |
+| YOLOE box AP / AP50 | 0.35 / 0.49 |
+| YOLOE mask AP / AP50 | 0.33 / 0.49 |
+| Precision / recall at the editor default (Min conf 0.25) | 0.61 / 0.48 |
+| MobileSAM mask IoU from one click / from a rough box | 0.50 / 0.70 |
+| Time per image (YOLOE) / per prompt (MobileSAM) | 160 ms / 36 ms |
+
+SAM prompts are placed from the ground truth, so its numbers are an upper bound for a single human prompt.
+
+**Generalization to new domains** (100 val images each, 23 for pills; labels typed from the dataset's class names). This evaluates new image domains and partly novel label sets; elephant and zebra also occur in COCO.
+
+| Dataset | Box AP50 | P / R at Min conf 0.25 | SAM rough box → mask IoU |
+| --- | --- | --- | --- |
+| African wildlife (4 animals) | 0.52 | 0.62 / 0.59 | boxes only |
+| Medical pills | 0.75 | 0.00 / 0.00 (scores < 0.02) | boxes only |
+| Cracks | 0.06 | 0.00 / 0.00 | 0.27 |
+| Car parts (23 part names) | 0.01 | 0.06 / 0.01 | 0.75 |
+
+Wildlife works like COCO. Pills are ranked well but with very low scores, so a fixed threshold hides them; **Find similar** (one drawn example) is the tool for such classes. Cracks and fine part names fail with text prompts, while SAM still segments car parts well from a rough box.
+
+**Effort study** (single-user pilot, 20 COCO images in 10 pairs matched by object count, Manual and Assisted alternating in blocks of 5)
+
+| Measure | Manual | Assisted |
+| --- | --- | --- |
+| Seconds per object | 44.3 | 11.6 |
+| Clicks per object | 19.6 | 3.3 |
+| Label quality vs COCO, box AP50 | 0.63 | 0.70 |
+
+Assisted labelling was **3.8× faster per object** with 83% fewer clicks and no loss in label quality. It was faster in 9 of 10 matched pairs (exact sign test p = 0.021; median per-pair speed-up 8.6×, rank-biserial r = 0.93). Times include waiting for the AI. The labelled set is exported as a dataset (images + COCO, YOLO and VOC labels).
+
 ## Run it (one command)
 
 Requires Docker Desktop.
@@ -71,9 +114,11 @@ python eval/eval_models.py --data eval/data/coco_val200 --out eval/results
 
 # 3. effort saved: pick 20 images, matched by difficulty and randomly split into Manual / Assisted
 python eval/make_effort_split.py --n 20 --seed 42      # writes eval/data/effort/images and PLAN.md
-#    label them in a new project following PLAN.md, then (N = the project number in the URL, #/p/N)
-python eval/eval_effort.py --db backend/data/app.db --project N \
-    --gt eval/data/coco_val200/instances.json --out eval/results
+#    label them in a new project following PLAN.md, copy the database out of Docker, then
+#    (N = the project number in the URL, #/p/N)
+docker compose cp backend:/data/app.db eval/data/effort/app.db
+python eval/eval_effort.py --db eval/data/effort/app.db --project N \
+    --gt eval/data/coco_val200/instances.json --plan eval/data/effort/plan.csv --out eval/results/effort
 
 # 4. generalization: zero-shot pre-labels on domains and classes outside COCO
 #    (cracks, car parts, African wildlife, pills; downloaded automatically)
@@ -84,7 +129,7 @@ pip install transformers   # only for Grounding DINO and OWLv2
 python eval/eval_detectors.py --n 50 --out eval/results/detectors
 ```
 
-Results go to `eval/results/`: `model_quality.json` and `.png`, `sam_clicks.csv`, `failures/` (worst click-to-mask cases), `effort_summary.json`, `effort_per_image.csv`, `effort.png`, `generalization/` and `detectors/`. Every script also writes `run_info.json` (commit, device, versions, seed, image count, thresholds) so each number can be traced to its settings.
+Results go to `eval/results/`: `model_quality.json` and `.png`, `sam_clicks.csv`, `failures/` (worst click-to-mask cases), `effort/` (summary, per-image CSV, plot), `generalization/` and `detectors/`. Every script also writes `run_info.json` (commit, device, versions, seed, image count, thresholds) so each number can be traced to its settings.
 
 ## Project structure
 
